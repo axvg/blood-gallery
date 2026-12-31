@@ -1,0 +1,42 @@
+/// Blood computes every pixel on the CPU and uploads the picture.
+namespace gallery.plasma
+
+const SIZE: u64 = 128
+
+pub struct Plasma { screen: gallery.canvas.Screen, pixels: Vec<u32>, palette: Vec<u32>, wave: Vec<f32> }
+
+fn channel(x: f32) -> u32 { ((std.f32.cos(x) * 0.5 + 0.5) * 255.0).to_u32() }
+
+pub fn Plasma.new() -> Plasma needs { sokol.gfx.Gfx } {
+    let palette: Vec<u32> = []
+    let wave: Vec<f32> = []
+    for i in 0..256 {
+        let t = i.to_f32() / 256.0 * 6.2831853
+        palette.push(0xFF000000u32 | (channel(t + 3.6) << 16) | (channel(t * 2.0 + 1.2) >> 1 << 8) | channel(t + 0.4))
+        wave.push(std.f32.sin(t) * 64.0)
+    }
+    Plasma {
+        screen: gallery.canvas.Screen.new(SIZE.to_i32(), .Linear)
+        pixels: std.Vec.filled(SIZE * SIZE, 0u32)
+        palette, wave
+    }
+}
+
+/// Reads the sine table. `x` counts in 1/256 of a turn.
+fn Plasma.sin(s: Plasma, x: i32) -> f32 { s.wave[(x & 255).to_u64()] }
+
+pub fn Plasma.draw(mut s: Plasma, input: gallery.Input) needs { sokol.gfx.Gfx, sokol.gl.Gl } {
+    let t = (input.time * 40.0).to_i32()
+    for y in 0..SIZE {
+        let yi = y.to_i32()
+        let row = s.sin(yi * 2 + t) + s.sin(yi - t * 2)
+        for x in 0..SIZE {
+            let xi = x.to_i32()
+            let bend = s.sin(yi + t).to_i32()
+            let v = row + s.sin(xi * 2 + bend) + s.sin(xi + yi + t)
+            s.pixels[y * SIZE + x] = s.palette[((v.to_i32() + t) & 255).to_u64()]
+        }
+    }
+    s.screen.fill(input, s.pixels)
+    gallery.canvas.show(input, 0x000000)
+}
