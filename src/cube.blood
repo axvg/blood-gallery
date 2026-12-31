@@ -1,0 +1,65 @@
+/// A cube from sokol_gl quads with a depth test. Its texture comes from the CPU.
+namespace gallery.cube
+
+pub struct Cube { pipeline: sokol.gl.Pipeline, view: sokol.gfx.View, sampler: sokol.gfx.Sampler }
+
+/// One face as four corners. Each corner is a sign for x, y and z.
+pub const FACES: [[[f32; 3]; 4]; 6] = [
+    [[-1.0, -1.0, 1.0], [1.0, -1.0, 1.0], [1.0, 1.0, 1.0], [-1.0, 1.0, 1.0]],
+    [[1.0, -1.0, -1.0], [-1.0, -1.0, -1.0], [-1.0, 1.0, -1.0], [1.0, 1.0, -1.0]],
+    [[-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, -1.0], [-1.0, 1.0, -1.0]],
+    [[-1.0, -1.0, -1.0], [1.0, -1.0, -1.0], [1.0, -1.0, 1.0], [-1.0, -1.0, 1.0]],
+    [[1.0, -1.0, 1.0], [1.0, -1.0, -1.0], [1.0, 1.0, -1.0], [1.0, 1.0, 1.0]],
+    [[-1.0, -1.0, -1.0], [-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [-1.0, 1.0, -1.0]],
+]
+const TINTS: [u32; 6] = [0xE8503A, 0x3A7BE8, 0xF2C14E, 0x5BB98C, 0xB565D9, 0xF08A4B]
+const CORNERS: [(f32, f32); 4] = [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)]
+
+pub fn Cube.new() -> Cube needs { sokol.gfx.Gfx, sokol.gl.Gl } {
+    let pixels: Vec<u32> = []
+    for y in 0..8 {
+        for x in 0..8 { pixels.push(if (x + y) % 2 == 0 { 0xFFFFFFFFu32 } else { 0xFFC8C8C8u32 }) }
+    }
+    defer gallery.canvas.keep(pixels)
+    let image = sokol.gfx.Gfx.make_image(sokol.gfx.ImageDesc {
+        width: 8, height: 8, pixel_format: .Rgba8, data: sokol.gfx.Gfx.range_u32(pixels)
+    })
+    Cube {
+        pipeline: sokol.gl.Gl.make_pipeline(sokol.gfx.PipelineDesc {
+            cull_mode: .Back
+            depth: sokol.gfx.DepthState { compare: .LessEqual, write_enabled: true }
+        })
+        view: sokol.gfx.Gfx.make_view(sokol.gfx.ViewDesc { texture: sokol.gfx.TextureViewDesc { image } })
+        sampler: sokol.gfx.Gfx.make_sampler(sokol.gfx.SamplerDesc { min_filter: .Nearest, mag_filter: .Nearest })
+    }
+}
+
+pub fn Cube.draw(s: Cube, input: gallery.Input) needs { sokol.gfx.Gfx, sokol.gl.Gl } {
+    sokol.gl.Gl.defaults()
+    sokol.gl.Gl.load_pipeline(s.pipeline)
+    sokol.gl.Gl.enable_texture()
+    sokol.gl.Gl.texture(s.view, s.sampler)
+    sokol.gl.Gl.matrix_mode_projection()
+    sokol.gl.Gl.perspective(0.75, input.aspect(), 0.1, 50.0)
+    sokol.gl.Gl.matrix_mode_modelview()
+    sokol.gl.Gl.translate(0.0, 0.0, -5.6)
+    let (tilt, turn): (f32, f32) = match input.pointer {
+        .Some((x, y)) => (y * 3.0 - 1.0, x * 4.0)
+        .None => (input.time * 0.5, input.time * 0.8)
+    }
+    sokol.gl.Gl.rotate(tilt, 1.0, 0.0, 0.0)
+    sokol.gl.Gl.rotate(turn, 0.0, 1.0, 0.0)
+    sokol.gl.Gl.begin_quads()
+    for f in 0..6 {
+        let tint = gallery.canvas.color(TINTS[f])
+        sokol.gl.Gl.c3f(tint.r, tint.g, tint.b)
+        for c in 0..4 {
+            let p = FACES[f][c]
+            let (u, v) = CORNERS[c]
+            sokol.gl.Gl.v3f_t2f(p[0], p[1], p[2], u, v)
+        }
+    }
+    sokol.gl.Gl.end()
+    sokol.gl.Gl.disable_texture()
+    gallery.canvas.show(input, 0xE9E7E2)
+}
