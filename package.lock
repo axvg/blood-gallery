@@ -1,0 +1,13 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "sokol"
+      url: "https://github.com/axvg/sokol-blood"
+      version: "0.1.0"
+      ref: "refs/heads/main"
+      commit: "c11221ae39d3f7176f268462f20ee1f9d158cdea"
+      hash: "blake3:7a70b5be0039301d3ec069580afc0578d7cd7f899b915e7a7810a410aa340a3f"
+      allow_ffi: true
+    }
+  ]
+}

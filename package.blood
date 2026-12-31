@@ -1,0 +1,12 @@
+Package {
+    name: "gallery"
+    src: "src"
+    deps: [
+        Dep {
+            name: "sokol"
+            source: .Git { url: "https://github.com/axvg/sokol-blood", branch: "main" }
+            allow_ffi: true
+        }
+    ]
+    ffi: Ffi { symbols: ["gallery_*"] }
+}
