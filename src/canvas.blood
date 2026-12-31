@@ -1,0 +1,99 @@
+/// Small helpers that the scenes share.
+namespace gallery.canvas
+
+/// Keeps a buffer alive until sokol has copied it.
+pub fn keep<T>(_v: T) {}
+
+/// Makes an opaque color from 0xRRGGBB.
+pub fn color(rgb: u32) -> sokol.gfx.Color {
+    sokol.gfx.Color {
+        r: ((rgb >> 16) & 255).to_f32() / 255.0
+        g: ((rgb >> 8) & 255).to_f32() / 255.0
+        b: (rgb & 255).to_f32() / 255.0
+        a: 1.0
+    }
+}
+
+/// Starts a pass that clears the canvas to 0xRRGGBB.
+pub fn begin(input: gallery.Input, background: u32) needs { sokol.gfx.Gfx } {
+    let pass = sokol.gfx.Pass {
+        swapchain: sokol.gfx.Swapchain {
+            width: input.width, height: input.height
+            sample_count: 1, color_format: .Rgba8, depth_format: .DepthStencil
+        }
+    }
+    pass.action.colors[0] = .{ load_action: .Clear, clear_value: color(background) }
+    sokol.gfx.Gfx.begin_pass(pass)
+}
+
+/// Draws everything that sokol_gl recorded in this frame.
+pub fn show(input: gallery.Input, background: u32) needs { sokol.gfx.Gfx, sokol.gl.Gl } {
+    begin(input, background)
+    sokol.gl.Gl.draw()
+    sokol.gfx.Gfx.end_pass()
+}
+
+/// Sets a 2D view of `units` high, with the origin at the top left. Returns the width.
+pub fn view_2d(input: gallery.Input, units: f32) -> f32 needs { sokol.gl.Gl } {
+    let width = units * input.aspect()
+    sokol.gl.Gl.defaults()
+    sokol.gl.Gl.matrix_mode_projection()
+    sokol.gl.Gl.ortho(0.0, width, units, 0.0, -1.0, 1.0)
+    width
+}
+
+/// Adds a rectangle between `begin_quads` and `end`.
+pub fn rect(x: f32, y: f32, w: f32, h: f32, rgb: u32) needs { sokol.gl.Gl } {
+    let c = color(rgb)
+    sokol.gl.Gl.c3f(c.r, c.g, c.b)
+    sokol.gl.Gl.v2f(x, y)
+    sokol.gl.Gl.v2f(x + w, y)
+    sokol.gl.Gl.v2f(x + w, y + h)
+    sokol.gl.Gl.v2f(x, y + h)
+}
+
+/// A texture that the CPU writes in every frame.
+@derive(Copy)
+pub struct Screen { image: sokol.gfx.Image, view: sokol.gfx.View, sampler: sokol.gfx.Sampler, size: i32 }
+
+pub fn Screen.new(size: i32, filter: sokol.gfx.Filter) -> Screen needs { sokol.gfx.Gfx } {
+    let image = sokol.gfx.Gfx.make_image(sokol.gfx.ImageDesc {
+        width: size, height: size, pixel_format: .Rgba8
+        usage: sokol.gfx.ImageUsage { write_transient: true }
+    })
+    Screen {
+        image, size
+        view: sokol.gfx.Gfx.make_view(sokol.gfx.ViewDesc { texture: sokol.gfx.TextureViewDesc { image } })
+        sampler: sokol.gfx.Gfx.make_sampler(sokol.gfx.SamplerDesc { min_filter: filter, mag_filter: filter })
+    }
+}
+
+/// Uploads 0xAABBGGRR pixels and fills the canvas with them. The shorter side crops the picture.
+pub fn Screen.fill(screen: Screen, input: gallery.Input, pixels: [u32]) needs { sokol.gfx.Gfx, sokol.gl.Gl } {
+    sokol.gfx.Gfx.write_image_transient(sokol.gfx.WriteImageDesc {
+        src: sokol.gfx.WriteImageSource { data: sokol.gfx.Gfx.range_u32(pixels) }
+        dst: sokol.gfx.ImageLocation { image: screen.image }
+        size: sokol.gfx.ImageExtent { width: screen.size, height: screen.size, num_slices: 1 }
+    })
+    fill_view(input, screen.view, screen.sampler, false)
+}
+
+/// Draws a texture over the whole canvas.
+pub fn fill_view(
+    input: gallery.Input, view: sokol.gfx.View, sampler: sokol.gfx.Sampler, flip: bool,
+) needs { sokol.gl.Gl } {
+    let aspect = input.aspect()
+    let (u, v): (f32, f32) = if aspect > 1.0 { (0.5, 0.5 / aspect) } else { (0.5 * aspect, 0.5) }
+    let (top, bottom): (f32, f32) = if flip { (0.5 + v, 0.5 - v) } else { (0.5 - v, 0.5 + v) }
+    sokol.gl.Gl.defaults()
+    sokol.gl.Gl.enable_texture()
+    sokol.gl.Gl.texture(view, sampler)
+    sokol.gl.Gl.begin_quads()
+    sokol.gl.Gl.c3f(1.0, 1.0, 1.0)
+    sokol.gl.Gl.v2f_t2f(-1.0, 1.0, 0.5 - u, top)
+    sokol.gl.Gl.v2f_t2f(1.0, 1.0, 0.5 + u, top)
+    sokol.gl.Gl.v2f_t2f(1.0, -1.0, 0.5 + u, bottom)
+    sokol.gl.Gl.v2f_t2f(-1.0, -1.0, 0.5 - u, bottom)
+    sokol.gl.Gl.end()
+    sokol.gl.Gl.disable_texture()
+}
