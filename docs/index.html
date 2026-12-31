@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blood gallery</title>
+  <meta name="description" content="Twelve scenes that the Blood programming language draws in the browser with sokol and WebGL2.">
+  <meta name="theme-color" content="#767676">
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Twelve scenes drawn by Blood</h1>
+    <div>
+      <p>Blood compiles these scenes and the sokol headers to one WebAssembly file. A short script connects it to WebGL2. There is no Emscripten and no game engine.</p>
+      <p>Move the pointer over a scene, or drag on a touch screen. Select a name to enlarge the scene.</p>
+      <nav>
+        <button type="button" id="play">Pause</button>
+        <a href="https://github.com/axvg/blood-gallery">Source code</a>
+        <a href="https://github.com/axvg/sokol-blood">Sokol bindings</a>
+        <a href="https://github.com/anomalyco/blood">Blood</a>
+      </nav>
+      <p id="error" role="alert" hidden></p>
+    </div>
+  </header>
+  <main>
+    <figure data-scene="0">
+      <canvas role="img" aria-label="Triangle. One vertex buffer, one shader and one uniform."></canvas>
+      <figcaption>
+        <button type="button" aria-expanded="false">Triangle</button>
+        <p>One vertex buffer, one shader and one uniform.</p>
+        <a href="https://github.com/axvg/blood-gallery/blob/main/src/triangle.blood">triangle.blood</a>
+      </figcaption>
+    </figure>
+    <figure data-scene="1">
+      <canvas role="img" aria-label="Cube. Textured quads with a depth test. Move the pointer to turn it."></canvas>
+      <figcaption>
+        <button type="button" aria-expanded="false">Cube</button>
+        <p>Textured quads with a depth test. Move the pointer to turn it.</p>
+        <a href="https://github.com/axvg/blood-gallery/blob/main/src/cube.blood">cube.blood</a>
+      </figcaption>
+    </figure>
+    <figure data-scene="2">
+      <canvas role="img" aria-label="Solids. Generated meshes with a light."></canvas>
+      <figcaption>
+        <button type="button" aria-expanded="false">Solids</button>
+        <p>Generated meshes with a light.</p>
+        <a href="https://github.com/axvg/blood-gallery/blob/main/src/solids.blood">solids.blood</a>
+      </figcaption>
+    </figure>
+    <figure data-scene="3">
+      <canvas role="img" aria-label="Instances. 1024 boxes in one draw call."></canvas>
+      <figcaption>
+        <button type="button" aria-expanded="false">Instances</button>
+        <p>1024 boxes in one draw call.</p>
+        <a href="https://github.com/axvg/blood-gallery/blob/main/src/instances.blood">instances.blood</a>
+      </figcaption>
+    </figure>
+    <figure data-scene="4">
+      <canvas role="img" aria-label="Particles. 1400 additive quads. The pointer moves the source."></canvas>
+      <figcaption>
+        <button type="button" aria-expanded="false">Particles</button>
+        <p>1400 additive quads. The pointer moves the source.</p>
+        <a href="https://github.com/axvg/blood-gallery/blob/main/src/particles.blood">particles.blood</a>
+      </figcaption>
+    </figure>
+    <figure data-scene="5">
+      <canvas role="img" aria-label="Plasma. Blood computes each pixel on the CPU."></canvas>
+      <figcaption>
+        <button type="button" aria-expanded="false">Plasma</button>
+        <p>Blood computes each pixel on the CPU.</p>
+        <a href="https://github.com/axvg/blood-gallery/blob/main/src/plasma.blood">plasma.blood</a>
+      </figcaption>
+    </figure>
+    <figure data-scene="6">
+      <canvas role="img" aria-label="Game of Life. A 96 by 96 world. The pointer adds cells."></canvas>
+      <figcaption>
+        <button type="button" aria-expanded="false">Game of Life</button>
+        <p>A 96 by 96 world. The pointer adds cells.</p>
+        <a href="https://github.com/axvg/blood-gallery/blob/main/src/life.blood">life.blood</a>
+      </figcaption>
+    </figure>
+    <figure data-scene="7">
+      <canvas role="img" aria-label="Flock. 180 birds that follow their neighbors and the pointer."></canvas>
+      <figcaption>
+        <button type="button" aria-expanded="false">Flock</button>
+        <p>180 birds that follow their neighbors and the pointer.</p>
+        <a href="https://github.com/axvg/blood-gallery/blob/main/src/boids.blood">boids.blood</a>
+      </figcaption>
+    </figure>
+    <figure data-scene="8">
+      <canvas role="img" aria-label="Distance field. Rays in a fragment shader. One blob follows the pointer."></canvas>
+      <figcaption>
+        <button type="button" aria-expanded="false">Distance field</button>
+        <p>Rays in a fragment shader. One blob follows the pointer.</p>
+        <a href="https://github.com/axvg/blood-gallery/blob/main/src/raymarch.blood">raymarch.blood</a>
+      </figcaption>
+    </figure>
+    <figure data-scene="9">
+      <canvas role="img" aria-label="Text. The C64 font that comes with sokol."></canvas>
+      <figcaption>
+        <button type="button" aria-expanded="false">Text</button>
+        <p>The C64 font that comes with sokol.</p>
+        <a href="https://github.com/axvg/blood-gallery/blob/main/src/text.blood">text.blood</a>
+      </figcaption>
+    </figure>
+    <figure data-scene="10">
+      <canvas role="img" aria-label="Low resolution. A 96 pixel texture with snapped vertices and dithered color."></canvas>
+      <figcaption>
+        <button type="button" aria-expanded="false">Low resolution</button>
+        <p>A 96 pixel texture with snapped vertices and dithered color.</p>
+        <a href="https://github.com/axvg/blood-gallery/blob/main/src/retro.blood">retro.blood</a>
+      </figcaption>
+    </figure>
+    <figure data-scene="11">
+      <canvas role="img" aria-label="Runner. A one-button game. Press to jump."></canvas>
+      <figcaption>
+        <button type="button" aria-expanded="false">Runner</button>
+        <p>A one-button game. Press to jump.</p>
+        <a href="https://github.com/axvg/blood-gallery/blob/main/src/runner.blood">runner.blood</a>
+      </figcaption>
+    </figure>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
