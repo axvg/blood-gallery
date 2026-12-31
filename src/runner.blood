@@ -96,12 +96,17 @@ fn skyline(width: f32, offset: f32, period: f32, base: f32, rgb: u32) needs { so
 
 pub fn Runner.draw(mut s: Runner, input: gallery.Input) needs { sokol.gfx.Gfx, sokol.gl.Gl } {
     s.step(input.pressed, input.dt)
-    let width = gallery.canvas.view_2d(input, 100.0)
+    // A narrow canvas gets a taller view, so that the next blocks stay visible.
+    let units = std.f32.max(100.0, 90.0 / input.aspect())
+    let width = gallery.canvas.view_2d(input, units)
+    let margin = (units - 100.0) * 0.5
+    sokol.gl.Gl.matrix_mode_modelview()
+    sokol.gl.Gl.translate(0.0, margin, 0.0)
     sokol.gl.Gl.begin_quads()
     gallery.canvas.rect(width * 0.66, 16.0, 13.0, 13.0, 0xFFE9A8)
     skyline(width, s.distance * 0.15, 13.0, GROUND, 0xE79A72)
     skyline(width, s.distance * 0.4, 21.0, GROUND + 5.0, 0xB9605C)
-    gallery.canvas.rect(0.0, GROUND, width, 24.0, 0x3E2A44)
+    gallery.canvas.rect(0.0, GROUND, width, 24.0 + margin, 0x3E2A44)
     gallery.canvas.rect(0.0, GROUND, width, 2.0, 0x6B4663)
     for b in s.blocks { gallery.canvas.rect(b.x, GROUND - b.h, b.w, b.h, 0x3E2A44) }
     let body = if s.crash > 0.0 { 0xE8402F } else { 0xFDF6E3 }
