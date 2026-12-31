@@ -1,0 +1,88 @@
+/// The Game of Life on a torus. Old cells fade out, and the pointer adds cells.
+namespace gallery.life
+
+const SIZE: u64 = 96
+const STEP: f32 = 0.07
+
+pub struct Life {
+    screen: gallery.canvas.Screen
+    cells: Vec<u8>
+    next: Vec<u8>
+    heat: Vec<u8>
+    pixels: Vec<u32>
+    rng: std.rand.Rng
+    wait: f32
+    steps: u64
+}
+
+fn seed(mut cells: Vec<u8>, mut rng: std.rand.Rng) {
+    for i in 0..cells.len() { cells[i] = if rng.below(4) == 0 { 1u8 } else { 0u8 } }
+}
+
+pub fn Life.new() -> Life needs { sokol.gfx.Gfx } {
+    let rng = std.rand.seeded(3)
+    let cells: Vec<u8> = std.Vec.filled(SIZE * SIZE, 0u8)
+    seed(mut cells, mut rng)
+    Life {
+        screen: gallery.canvas.Screen.new(SIZE.to_i32(), .Nearest)
+        cells, rng
+        next: std.Vec.filled(SIZE * SIZE, 0u8)
+        heat: std.Vec.filled(SIZE * SIZE, 0u8)
+        pixels: std.Vec.filled(SIZE * SIZE, 0u32)
+        wait: 0.0, steps: 0
+    }
+}
+
+pub fn step(cells: [u8], mut next: [u8], size: u64) {
+    for y in 0..size {
+        let up = (y + size - 1) % size * size
+        let down = (y + 1) % size * size
+        let here = y * size
+        for x in 0..size {
+            let l = (x + size - 1) % size
+            let r = (x + 1) % size
+            let n = cells[up + l] + cells[up + x] + cells[up + r] + cells[here + l] + cells[here + r]
+                + cells[down + l] + cells[down + x] + cells[down + r]
+            next[here + x] = if n == 3 || (n == 2 && cells[here + x] == 1) { 1u8 } else { 0u8 }
+        }
+    }
+}
+
+pub fn Life.draw(mut s: Life, input: gallery.Input) needs { sokol.gfx.Gfx, sokol.gl.Gl } {
+    if input.pointer is .Some((px, py)) {
+        let aspect = input.aspect()
+        let u = if aspect > 1.0 { px } else { 0.5 + (px - 0.5) * aspect }
+        let v = if aspect > 1.0 { 0.5 + (py - 0.5) / aspect } else { py }
+        for _ in 0..6 {
+            let x = (u * SIZE.to_f32()).to_u64() + s.rng.below(7)
+            let y = (v * SIZE.to_f32()).to_u64() + s.rng.below(7)
+            s.cells[(y + SIZE - 3) % SIZE * SIZE + (x + SIZE - 3) % SIZE] = 1u8
+        }
+    }
+    s.wait += input.dt
+    if s.wait > STEP {
+        s.wait = 0.0
+        step(s.cells, mut s.next, SIZE)
+        std.mem.swap(mut s.cells, mut s.next)
+        s.steps += 1
+        if s.steps % 600 == 0 { seed(mut s.cells, mut s.rng) }
+        for i in 0..s.cells.len() {
+            s.heat[i] = if s.cells[i] == 1 { 255u8 } else { (s.heat[i].to_u32() * 3 / 4).to_u8() }
+        }
+    }
+    for i in 0..s.cells.len() {
+        let h = s.heat[i].to_u32()
+        s.pixels[i] = if s.cells[i] == 1 { 0xFFDDF7F1u32 } else { 0xFF2A2012u32 + (h * 2 / 5 << 16) + (h / 3 << 8) + h / 12 }
+    }
+    s.screen.fill(input, s.pixels)
+    gallery.canvas.show(input, 0x000000)
+}
+
+test "a blinker turns" {
+    let cells: Vec<u8> = std.Vec.filled(25, 0u8)
+    for i in [11u64, 12, 13] { cells[i] = 1u8 }
+    let next: Vec<u8> = std.Vec.filled(25, 0u8)
+    step(cells, mut next, 5)
+    assert next[7] == 1 && next[12] == 1 && next[17] == 1
+    assert next[11] == 0 && next[13] == 0
+}
