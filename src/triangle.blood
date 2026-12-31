@@ -1,0 +1,58 @@
+/// One vertex buffer, one shader and one uniform.
+namespace gallery.triangle
+
+pub struct Triangle { pipeline: sokol.gfx.Pipeline, bindings: sokol.gfx.Bindings }
+
+const VERTEX: std.ffi.CStr = c"#version 300 es
+uniform vec4 params;
+layout(location=0) in vec2 position;
+layout(location=1) in vec3 color0;
+out vec3 color;
+void main() {
+  float s = sin(params.x), c = cos(params.x);
+  vec2 p = mat2(c, s, -s, c) * position;
+  gl_Position = vec4(p.x / params.y, p.y, 0.0, 1.0);
+  color = color0;
+}
+"
+
+const FRAGMENT: std.ffi.CStr = c"#version 300 es
+precision highp float;
+in vec3 color;
+out vec4 frag_color;
+void main() { frag_color = vec4(sqrt(color), 1.0); }
+"
+
+pub fn Triangle.new() -> Triangle needs { sokol.Native, sokol.gfx.Gfx } {
+    let shader = sokol.gfx.ShaderDesc {}
+    shader.vertex_func.source = sokol.Native.text(VERTEX)
+    shader.fragment_func.source = sokol.Native.text(FRAGMENT)
+    shader.uniform_blocks[0].stage = .Vertex
+    shader.uniform_blocks[0].size = 16
+    shader.uniform_blocks[0].glsl_uniforms[0] = .{ type_: .Float4, glsl_name: sokol.Native.text(c"params") }
+    let pipeline = sokol.gfx.PipelineDesc { shader: sokol.gfx.Gfx.make_shader(shader) }
+    pipeline.layout.attrs[0].format = .Float2
+    pipeline.layout.attrs[1].format = .Float3
+    let vertices: Vec<f32> = [
+        0.0, 0.8, 1.0, 0.05, 0.02,
+        0.69, -0.4, 0.02, 0.6, 0.1,
+        -0.69, -0.4, 0.05, 0.1, 1.0,
+    ]
+    defer gallery.canvas.keep(vertices)
+    let bindings = sokol.gfx.Bindings {}
+    bindings.vertex_buffers[0] = sokol.gfx.Gfx.make_buffer(sokol.gfx.BufferDesc {
+        data: sokol.gfx.Gfx.range_f32(vertices)
+    })
+    Triangle { pipeline: sokol.gfx.Gfx.make_pipeline(pipeline), bindings }
+}
+
+pub fn Triangle.draw(s: Triangle, input: gallery.Input) needs { sokol.gfx.Gfx } {
+    let params: Vec<f32> = [std.f32.sin(input.time * 0.6) * 0.5, input.aspect(), 0.0, 0.0]
+    defer gallery.canvas.keep(params)
+    gallery.canvas.begin(input, 0x17181C)
+    sokol.gfx.Gfx.apply_pipeline(s.pipeline)
+    sokol.gfx.Gfx.apply_bindings(s.bindings)
+    sokol.gfx.Gfx.apply_uniforms(0, sokol.gfx.Gfx.range_f32(params))
+    sokol.gfx.Gfx.draw(0, 3, 1)
+    sokol.gfx.Gfx.end_pass()
+}
