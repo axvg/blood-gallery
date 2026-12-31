@@ -1,0 +1,97 @@
+/// Renders to a small texture, then scales it up without a filter.
+/// The shader snaps vertices and dithers 15-bit color, as a PlayStation does.
+namespace gallery.retro
+
+const SIZE: i32 = 96
+
+const VERTEX: std.ffi.CStr = c"#version 300 es
+uniform mat4 mvp;
+uniform mat4 model;
+layout(location=0) in vec3 position;
+layout(location=1) in vec4 normal;
+layout(location=2) in vec4 color0;
+out vec3 color;
+void main() {
+  vec4 p = mvp * vec4(position, 1.0);
+  p.xy = floor(p.xy / p.w * 48.0 + 0.5) / 48.0 * p.w;
+  gl_Position = p;
+  vec3 n = normalize(mat3(model) * normal.xyz);
+  float light = 0.35 + 0.75 * max(dot(n, normalize(vec3(-0.4, 0.8, 0.5))), 0.0);
+  color = mix(vec3(0.62, 0.36, 0.52), color0.rgb * light, clamp((9.0 - p.w) / 4.0, 0.0, 1.0));
+}
+"
+
+const FRAGMENT: std.ffi.CStr = c"#version 300 es
+precision highp float;
+in vec3 color;
+out vec4 frag_color;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+  int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  float dither = (float(bayer[p.y * 4 + p.x]) + 0.5) / 16.0;
+  frag_color = vec4(floor(color * 31.0 + dither) / 31.0, 1.0);
+}
+"
+
+pub struct Retro {
+    mesh: gallery.solids.Mesh
+    pipeline: sokol.gfx.Pipeline
+    attachments: sokol.gfx.Attachments
+    view: sokol.gfx.View
+    sampler: sokol.gfx.Sampler
+}
+
+pub fn Retro.new(mesh: gallery.solids.Mesh) -> Retro needs { sokol.Native, sokol.gfx.Gfx } {
+    let color = sokol.gfx.Gfx.make_image(sokol.gfx.ImageDesc {
+        width: SIZE, height: SIZE, pixel_format: .Rgba8
+        usage: sokol.gfx.ImageUsage { color_attachment: true }
+    })
+    let depth = sokol.gfx.Gfx.make_image(sokol.gfx.ImageDesc {
+        width: SIZE, height: SIZE, pixel_format: .DepthStencil
+        usage: sokol.gfx.ImageUsage { depth_stencil_attachment: true }
+    })
+    let attachments = sokol.gfx.Attachments {
+        depth_stencil: sokol.gfx.Gfx.make_view(sokol.gfx.ViewDesc {
+            depth_stencil_attachment: sokol.gfx.ImageViewDesc { image: depth }
+        })
+    }
+    attachments.colors[0] = sokol.gfx.Gfx.make_view(sokol.gfx.ViewDesc {
+        color_attachment: sokol.gfx.ImageViewDesc { image: color }
+    })
+    Retro {
+        mesh, attachments
+        pipeline: mesh.pipeline(VERTEX, FRAGMENT)
+        view: sokol.gfx.Gfx.make_view(sokol.gfx.ViewDesc {
+            texture: sokol.gfx.TextureViewDesc { image: color }
+        })
+        sampler: sokol.gfx.Gfx.make_sampler(sokol.gfx.SamplerDesc { min_filter: .Nearest, mag_filter: .Nearest })
+    }
+}
+
+pub fn Retro.draw(s: Retro, input: gallery.Input) needs { sokol.gfx.Gfx, sokol.gl.Gl } {
+    let pass = sokol.gfx.Pass { attachments: s.attachments }
+    pass.action.colors[0] = .{ load_action: .Clear, clear_value: gallery.canvas.color(0x9E5C85) }
+    let eye = gallery.mat4.mul(
+        gallery.mat4.translate(0.0, -0.3, -4.6),
+        gallery.mat4.mul(gallery.mat4.rotate_x(0.42), gallery.mat4.rotate_y(input.time * 0.35)),
+    )
+    let camera = gallery.mat4.mul(gallery.mat4.perspective(0.9, 1.0, 0.1, 30.0), eye)
+    sokol.gfx.Gfx.begin_pass(pass)
+    sokol.gfx.Gfx.apply_pipeline(s.pipeline)
+    s.mesh.bind()
+    for row in 0..7 {
+        for column in 0..7 {
+            let x = (column.to_f32() - 3.0) * 1.05
+            let z = (row.to_f32() - 3.0) * 1.05
+            let wave = std.f32.sin(input.time * 1.4 + x * 0.9 + z * 0.7) * 0.12
+            s.mesh.draw_part(3, camera, gallery.mat4.translate(x, -1.5 + wave, z))
+        }
+    }
+    let hover = gallery.mat4.translate(0.0, 0.35 + std.f32.sin(input.time * 1.8) * 0.12, 0.0)
+    let turn = gallery.mat4.mul(gallery.mat4.rotate_y(input.time), gallery.mat4.rotate_x(input.time * 0.9))
+    s.mesh.draw_part(0, camera, gallery.mat4.mul(hover, turn))
+    sokol.gfx.Gfx.end_pass()
+
+    gallery.canvas.fill_view(input, s.view, s.sampler, true)
+    gallery.canvas.show(input, 0x000000)
+}
