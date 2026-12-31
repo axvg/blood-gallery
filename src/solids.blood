@@ -1,0 +1,146 @@
+/// sokol_shape builds the meshes. A shader lights them.
+namespace gallery.solids
+
+const VERTEX: std.ffi.CStr = c"#version 300 es
+uniform mat4 mvp;
+uniform mat4 model;
+layout(location=0) in vec3 position;
+layout(location=1) in vec4 normal;
+layout(location=2) in vec4 color0;
+out vec3 world_normal;
+out vec3 color;
+void main() {
+  gl_Position = mvp * vec4(position, 1.0);
+  world_normal = mat3(model) * normal.xyz;
+  color = color0.rgb;
+}
+"
+
+const FRAGMENT: std.ffi.CStr = c"#version 300 es
+precision highp float;
+in vec3 world_normal;
+in vec3 color;
+out vec4 frag_color;
+void main() {
+  vec3 n = normalize(world_normal);
+  vec3 l = normalize(vec3(0.5, 0.8, 0.6));
+  float light = max(dot(n, l), 0.0);
+  float shine = pow(max(dot(reflect(-l, n), vec3(0.0, 0.0, 1.0)), 0.0), 40.0);
+  frag_color = vec4(color * (0.45 + 0.65 * light) + shine * 0.5, 1.0);
+}
+"
+
+/// A torus, a sphere, a cylinder and a box in one vertex buffer and one index buffer.
+@derive(Copy)
+pub struct Mesh {
+    vertices: sokol.gfx.Buffer
+    indices: sokol.gfx.Buffer
+    layout: sokol.gfx.VertexLayoutState
+    parts: [sokol.shape.ElementRange; 4]
+}
+
+pub struct Solids { mesh: Mesh, pipeline: sokol.gfx.Pipeline }
+
+fn shape_range(range: sokol.gfx.Range) -> sokol.shape.Range { sokol.shape.Range { ptr: range.ptr, size: range.size } }
+
+pub fn Mesh.new() -> Mesh needs { sokol.gfx.Gfx, sokol.shape.Shape } {
+    let vertices: Vec<u32> = std.Vec.filled(24000, 0u32)
+    let indices: Vec<u16> = std.Vec.filled(24000, 0u16)
+    defer gallery.canvas.keep(vertices)
+    defer gallery.canvas.keep(indices)
+    let state = sokol.shape.State {
+        disable: sokol.shape.OptionalComponents { texcoords: true }
+        vertices: sokol.shape.BufferState { buffer: shape_range(sokol.gfx.Gfx.range_u32(vertices)) }
+        indices: sokol.shape.BufferState { buffer: shape_range(sokol.gfx.Gfx.range_u16(indices)) }
+    }
+    let parts: [sokol.shape.ElementRange; 4] = [sokol.shape.ElementRange {}; 4]
+    state = sokol.shape.Shape.build_torus(state, sokol.shape.Torus {
+        radius: 0.62, ring_radius: 0.26, sides: 24, rings: 40, color: 0xFF4F5BE8
+    })
+    parts[0] = sokol.shape.Shape.element_range(state)
+    state = sokol.shape.Shape.build_sphere(state, sokol.shape.Sphere {
+        radius: 0.72, slices: 32, stacks: 20, color: 0xFFC7A13F
+    })
+    parts[1] = sokol.shape.Shape.element_range(state)
+    state = sokol.shape.Shape.build_cylinder(state, sokol.shape.Cylinder {
+        radius: 0.55, height: 1.15, slices: 36, stacks: 1, color: 0xFF52B4F2
+    })
+    parts[2] = sokol.shape.Shape.element_range(state)
+    state = sokol.shape.Shape.build_box(state, sokol.shape.Box {
+        width: 1.05, height: 1.05, depth: 1.05, tiles: 1, color: 0xFF8CB95B
+    })
+    parts[3] = sokol.shape.Shape.element_range(state)
+    assert state.valid
+
+    let layout = sokol.gfx.VertexLayoutState {}
+    layout.buffers[0] = sokol.shape.Shape.vertex_buffer_layout_state(state)
+    layout.attrs[0] = sokol.shape.Shape.position_vertex_attr_state(state)
+    layout.attrs[1] = sokol.shape.Shape.normal_vertex_attr_state(state)
+    layout.attrs[2] = sokol.shape.Shape.color_vertex_attr_state(state)
+    Mesh {
+        vertices: sokol.gfx.Gfx.make_buffer(sokol.shape.Shape.vertex_buffer_desc(state))
+        indices: sokol.gfx.Gfx.make_buffer(sokol.shape.Shape.index_buffer_desc(state))
+        layout, parts
+    }
+}
+
+pub fn Mesh.bind(mesh: Mesh) needs { sokol.gfx.Gfx } {
+    let bindings = sokol.gfx.Bindings { index_buffer: mesh.indices }
+    bindings.vertex_buffers[0] = mesh.vertices
+    sokol.gfx.Gfx.apply_bindings(bindings)
+}
+
+/// Makes a pipeline for shaders that take the uniforms `mvp` and `model`.
+pub fn Mesh.pipeline(
+    mesh: Mesh, vertex: std.ffi.CStr, fragment: std.ffi.CStr,
+) -> sokol.gfx.Pipeline needs { sokol.Native, sokol.gfx.Gfx } {
+    let shader = sokol.gfx.ShaderDesc {}
+    shader.vertex_func.source = sokol.Native.text(vertex)
+    shader.fragment_func.source = sokol.Native.text(fragment)
+    shader.uniform_blocks[0].stage = .Vertex
+    shader.uniform_blocks[0].size = 128
+    shader.uniform_blocks[0].glsl_uniforms[0] = .{ type_: .Mat4, glsl_name: sokol.Native.text(c"mvp") }
+    shader.uniform_blocks[0].glsl_uniforms[1] = .{ type_: .Mat4, glsl_name: sokol.Native.text(c"model") }
+    sokol.gfx.Gfx.make_pipeline(sokol.gfx.PipelineDesc {
+        shader: sokol.gfx.Gfx.make_shader(shader)
+        layout: mesh.layout
+        index_type: .Uint16
+        cull_mode: .Back
+        face_winding: .Ccw
+        depth: sokol.gfx.DepthState { compare: .LessEqual, write_enabled: true }
+    })
+}
+
+/// Draws one part of the mesh with its own model matrix.
+pub fn Mesh.draw_part(mesh: Mesh, part: u64, camera: [f32; 16], model: [f32; 16]) needs { sokol.gfx.Gfx } {
+    let mvp = gallery.mat4.mul(camera, model)
+    let uniforms: Vec<f32> = []
+    for x in mvp { uniforms.push(x) }
+    for x in model { uniforms.push(x) }
+    defer gallery.canvas.keep(uniforms)
+    sokol.gfx.Gfx.apply_uniforms(0, sokol.gfx.Gfx.range_f32(uniforms))
+    let range = mesh.parts[part]
+    sokol.gfx.Gfx.draw(range.base_element, range.num_elements, 1)
+}
+
+pub fn Solids.new() -> Solids needs { sokol.Native, sokol.gfx.Gfx, sokol.shape.Shape } {
+    let mesh = Mesh.new()
+    Solids { mesh, pipeline: mesh.pipeline(VERTEX, FRAGMENT) }
+}
+
+pub fn Solids.draw(s: Solids, input: gallery.Input) needs { sokol.gfx.Gfx } {
+    let camera = gallery.mat4.mul(
+        gallery.mat4.perspective(0.8, input.aspect(), 0.1, 30.0), gallery.mat4.translate(0.0, 0.0, -5.4),
+    )
+    gallery.canvas.begin(input, 0x23303A)
+    sokol.gfx.Gfx.apply_pipeline(s.pipeline)
+    s.mesh.bind()
+    for i in 0..4 {
+        let x = if i % 2 == 0 { -1.0 } else { 1.0 }
+        let y = if i < 2 { 1.0 } else { -1.0 }
+        let spin = input.time * 0.7 + i.to_f32()
+        let turn = gallery.mat4.mul(gallery.mat4.rotate_x(spin), gallery.mat4.rotate_y(spin * 0.8))
+        s.mesh.draw_part(i, camera, gallery.mat4.mul(gallery.mat4.translate(x, y, 0.0), turn))
+    }
+    sokol.gfx.Gfx.end_pass()
+}
