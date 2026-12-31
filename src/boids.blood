@@ -1,0 +1,87 @@
+/// A flock. Each bird follows its neighbors, and all of them fly to the pointer.
+namespace gallery.boids
+
+const COUNT: u64 = 180
+
+@derive(Copy)
+struct Bird { x: f32, y: f32, vx: f32, vy: f32 }
+
+pub struct Boids { birds: Vec<Bird> }
+
+const COLORS: [u32; 3] = [0x1F2A44, 0xC8452F, 0x2F6F73]
+
+pub fn Boids.new() -> Boids {
+    let rng = std.rand.seeded(5)
+    let birds: Vec<Bird> = []
+    for _ in 0..COUNT {
+        let (s, c) = std.f32.sin_cos(rng.range_f32(0.0, 6.28))
+        birds.push(Bird { x: rng.unit_f32(), y: rng.unit_f32(), vx: c * 0.2, vy: s * 0.2 })
+    }
+    Boids { birds }
+}
+
+fn Boids.step(mut s: Boids, width: f32, target: Option<(f32, f32)>, dt: f32) {
+    for i in 0..s.birds.len() {
+        let b = s.birds[i]
+        let (n, sx, sy, cx, cy, ax, ay) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32)
+        for other in s.birds {
+            let dx = other.x - b.x
+            let dy = other.y - b.y
+            let d2 = dx * dx + dy * dy
+            if d2 > 0.0 && d2 < 0.0144 {
+                n += 1.0
+                cx += dx
+                cy += dy
+                ax += other.vx
+                ay += other.vy
+                if d2 < 0.0012 {
+                    sx -= dx
+                    sy -= dy
+                }
+            }
+        }
+        if n > 0.0 {
+            b.vx += (cx / n * 2.2 + (ax / n - b.vx) * 2.4 + sx * 38.0) * dt
+            b.vy += (cy / n * 2.2 + (ay / n - b.vy) * 2.4 + sy * 38.0) * dt
+        }
+        if target is .Some((tx, ty)) {
+            b.vx += (tx - b.x) * 1.6 * dt
+            b.vy += (ty - b.y) * 1.6 * dt
+        }
+        let margin: f32 = 0.08
+        if b.x < margin { b.vx += 1.4 * dt }
+        if b.x > width - margin { b.vx -= 1.4 * dt }
+        if b.y < margin { b.vy += 1.4 * dt }
+        if b.y > 1.0 - margin { b.vy -= 1.4 * dt }
+        let speed = std.f32.sqrt(b.vx * b.vx + b.vy * b.vy) + 0.0001
+        let limit = std.f32.min(std.f32.max(speed, 0.16), 0.36) / speed
+        b.vx *= limit
+        b.vy *= limit
+        b.x += b.vx * dt
+        b.y += b.vy * dt
+        s.birds[i] = b
+    }
+}
+
+pub fn Boids.draw(mut s: Boids, input: gallery.Input) needs { sokol.gfx.Gfx, sokol.gl.Gl } {
+    let width = gallery.canvas.view_2d(input, 1.0)
+    let target: Option<(f32, f32)> = match input.pointer {
+        .Some((x, y)) => .Some((x * width, y))
+        .None => .None
+    }
+    s.step(width, target, input.dt)
+    sokol.gl.Gl.begin_triangles()
+    for i in 0..s.birds.len() {
+        let b = s.birds[i]
+        let speed = std.f32.sqrt(b.vx * b.vx + b.vy * b.vy) + 0.0001
+        let dx = b.vx / speed
+        let dy = b.vy / speed
+        let c = gallery.canvas.color(COLORS[i % 3])
+        sokol.gl.Gl.c3f(c.r, c.g, c.b)
+        sokol.gl.Gl.v2f(b.x + dx * 0.020, b.y + dy * 0.020)
+        sokol.gl.Gl.v2f(b.x - dx * 0.012 - dy * 0.009, b.y - dy * 0.012 + dx * 0.009)
+        sokol.gl.Gl.v2f(b.x - dx * 0.012 + dy * 0.009, b.y - dy * 0.012 - dx * 0.009)
+    }
+    sokol.gl.Gl.end()
+    gallery.canvas.show(input, 0xD9E4E0)
+}
