@@ -1,0 +1,69 @@
+/// 1400 additive quads. The pointer moves the source.
+namespace gallery.particles
+
+const COUNT: u64 = 1400
+
+@derive(Copy)
+struct Particle { x: f32, y: f32, vx: f32, vy: f32, age: f32, life: f32 }
+
+pub struct Particles {
+    pipeline: sokol.gl.Pipeline
+    items: Vec<Particle>
+    rng: std.rand.Rng
+    x: f32
+    y: f32
+}
+
+fn spawn(mut rng: std.rand.Rng, x: f32, y: f32) -> Particle {
+    let angle = rng.range_f32(-0.42, 0.42)
+    let speed = rng.range_f32(0.75, 1.35)
+    let (s, c) = std.f32.sin_cos(angle)
+    Particle { x, y, vx: s * speed, vy: -c * speed, age: 0.0, life: rng.range_f32(0.7, 1.9) }
+}
+
+pub fn Particles.new() -> Particles needs { sokol.gl.Gl } {
+    let desc = sokol.gfx.PipelineDesc {}
+    desc.colors[0].blend = .{ enabled: true, src_factor_rgb: .SrcAlpha, dst_factor_rgb: .One }
+    let rng = std.rand.seeded(11)
+    let items: Vec<Particle> = []
+    for _ in 0..COUNT {
+        let p = spawn(mut rng, 0.5, 0.86)
+        // Start at a random age, so that the first frame looks like the others.
+        let age = rng.range_f32(0.0, p.life)
+        items.push(Particle { x: p.x + p.vx * age, y: p.y + p.vy * age + 0.55 * age * age, vy: p.vy + 1.1 * age, age, ..p })
+    }
+    Particles { pipeline: sokol.gl.Gl.make_pipeline(desc), items, rng, x: 0.5, y: 0.86 }
+}
+
+pub fn Particles.draw(mut s: Particles, input: gallery.Input) needs { sokol.gfx.Gfx, sokol.gl.Gl } {
+    let width = gallery.canvas.view_2d(input, 1.0)
+    let (x, y): (f32, f32) = match input.pointer {
+        .Some((px, py)) => (px * width, py)
+        .None => (width * 0.5 + std.f32.sin(input.time * 0.7) * 0.16, 0.86)
+    }
+    s.x = x
+    s.y = y
+    sokol.gl.Gl.load_pipeline(s.pipeline)
+    sokol.gl.Gl.begin_quads()
+    for i in 0..s.items.len() {
+        let p = s.items[i]
+        p.age += input.dt
+        if p.age > p.life {
+            p = spawn(mut s.rng, s.x, s.y)
+        } else {
+            p.vy += 1.1 * input.dt
+            p.x += p.vx * input.dt
+            p.y += p.vy * input.dt
+        }
+        s.items[i] = p
+        let left = 1.0 - p.age / p.life
+        let r = 0.004 + 0.009 * left
+        sokol.gl.Gl.c4f(1.0, 0.18 + 0.62 * left * left, 0.10 + 0.35 * left * left * left, left * 0.75)
+        sokol.gl.Gl.v2f(p.x, p.y - r)
+        sokol.gl.Gl.v2f(p.x + r, p.y)
+        sokol.gl.Gl.v2f(p.x, p.y + r)
+        sokol.gl.Gl.v2f(p.x - r, p.y)
+    }
+    sokol.gl.Gl.end()
+    gallery.canvas.show(input, 0x120A14)
+}
