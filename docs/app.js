@@ -1,6 +1,5 @@
 import { load } from './sokol.js';
 
-const playButton = document.querySelector('#play');
 const errorBox = document.querySelector('#error');
 
 // All scenes share one WebGL2 context, because phones allow only a few contexts on a page.
@@ -15,8 +14,11 @@ const scenes = [...document.querySelectorAll('figure')].map((figure) => {
   };
 });
 
-let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-let blood, state, last = 0;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let blood, state, large = null, last = 0;
+
+// With reduced motion, a scene moves only while somebody uses it.
+const moves = (scene) => !reduced.matches || scene.x >= 0 || scene === large;
 
 const observer = new IntersectionObserver((entries) => {
   for (const { target, isIntersecting } of entries) {
@@ -50,7 +52,8 @@ function tick(now) {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   for (const scene of scenes) {
-    if (scene.visible && (playing || scene.stale)) draw(scene, playing ? dt : 0);
+    if (large && scene !== large) continue;
+    if ((scene.visible || scene === large) && (scene.stale || moves(scene))) draw(scene, moves(scene) ? dt : 0);
   }
   requestAnimationFrame(tick);
 }
@@ -72,17 +75,19 @@ for (const scene of scenes) {
   canvas.addEventListener('pointerleave', leave);
   canvas.addEventListener('pointercancel', leave);
 
-  const button = figure.querySelector('button');
-  button.addEventListener('click', () => {
-    const large = figure.classList.toggle('large');
-    button.setAttribute('aria-expanded', String(large));
-    figure.scrollIntoView({ block: 'nearest' });
-  });
+  figure.querySelector('button').addEventListener('click', () => enlarge(large === scene ? null : scene));
 }
 
-const label = () => { playButton.textContent = playing ? 'Pause' : 'Play'; };
-playButton.addEventListener('click', () => { playing = !playing; label(); });
-label();
+function enlarge(scene) {
+  large = scene;
+  for (const { figure } of scenes) {
+    const active = figure === scene?.figure;
+    figure.classList.toggle('large', active);
+    figure.querySelector('button').setAttribute('aria-pressed', String(active));
+  }
+}
+
+addEventListener('keydown', (event) => { if (event.key === 'Escape') enlarge(null); });
 
 try {
   blood = await load('gallery.wasm', shared, { context: { antialias: true } });
@@ -93,5 +98,4 @@ try {
   console.error(error);
   errorBox.textContent = 'The scenes did not start. They need WebGL2. Update the browser or turn on hardware acceleration.';
   errorBox.hidden = false;
-  playButton.hidden = true;
 }
