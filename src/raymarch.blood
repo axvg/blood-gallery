@@ -1,0 +1,84 @@
+/// One full-screen triangle. The fragment shader marches rays through a distance field.
+namespace gallery.raymarch
+
+const VERTEX: std.ffi.CStr = c"#version 300 es
+out vec2 screen;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;
+  screen = p;
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+"
+
+const FRAGMENT: std.ffi.CStr = c"#version 300 es
+precision highp float;
+uniform vec4 params;
+in vec2 screen;
+out vec4 frag_color;
+float smin(float a, float b, float k) {
+  float h = max(k - abs(a - b), 0.0) / k;
+  return min(a, b) - h * h * k * 0.25;
+}
+float map(vec3 p) {
+  float t = params.x, d = length(p - vec3(params.zw, 0.0)) - 0.42;
+  for (int i = 0; i < 5; i++) {
+    float a = float(i) * 1.257 + t * 0.6;
+    vec3 c = vec3(cos(a), sin(a * 1.3), sin(a)) * 0.85;
+    d = smin(d, length(p - c) - 0.36, 0.55);
+  }
+  return d;
+}
+void main() {
+  vec3 ro = vec3(0.0, 0.0, 3.6), rd = normalize(vec3(screen * vec2(params.y, 1.0), -2.1));
+  float t = 1.0, d = 1.0;
+  for (int i = 0; i < 48; i++) {
+    d = map(ro + rd * t);
+    if (d < 0.002 || t > 6.0) break;
+    t += d;
+  }
+  vec3 color = mix(vec3(0.95, 0.80, 0.66), vec3(0.86, 0.55, 0.45), screen.y * 0.5 + 0.5);
+  if (d < 0.01) {
+    vec3 p = ro + rd * t;
+    vec2 e = vec2(0.003, 0.0);
+    vec3 n = normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)));
+    float light = max(dot(n, normalize(vec3(0.6, 0.9, 0.5))), 0.0);
+    float rim = pow(1.0 + dot(n, rd), 3.0);
+    float shine = pow(max(dot(reflect(rd, n), normalize(vec3(0.6, 0.9, 0.5))), 0.0), 50.0);
+    color = mix(vec3(0.20, 0.03, 0.06), vec3(0.78, 0.07, 0.12), light) + rim * vec3(0.7, 0.4, 0.35) + shine;
+  }
+  frag_color = vec4(color, 1.0);
+}
+"
+
+pub struct Raymarch { pipeline: sokol.gfx.Pipeline, x: f32, y: f32 }
+
+pub fn Raymarch.new() -> Raymarch needs { sokol.Native, sokol.gfx.Gfx } {
+    let shader = sokol.gfx.ShaderDesc {}
+    shader.vertex_func.source = sokol.Native.text(VERTEX)
+    shader.fragment_func.source = sokol.Native.text(FRAGMENT)
+    shader.uniform_blocks[0].stage = .Fragment
+    shader.uniform_blocks[0].size = 16
+    shader.uniform_blocks[0].glsl_uniforms[0] = .{ type_: .Float4, glsl_name: sokol.Native.text(c"params") }
+    Raymarch {
+        pipeline: sokol.gfx.Gfx.make_pipeline(sokol.gfx.PipelineDesc { shader: sokol.gfx.Gfx.make_shader(shader) })
+        x: 0.0, y: 0.0
+    }
+}
+
+/// One blob follows the pointer.
+pub fn Raymarch.draw(mut s: Raymarch, input: gallery.Input) needs { sokol.gfx.Gfx } {
+    let (goal_x, goal_y): (f32, f32) = match input.pointer {
+        .Some((x, y)) => ((x * 2.0 - 1.0) * 1.7 * input.aspect(), (1.0 - y * 2.0) * 1.7)
+        .None => (0.0, 0.0)
+    }
+    let ease = std.f32.min(input.dt * 6.0, 1.0)
+    s.x += (goal_x - s.x) * ease
+    s.y += (goal_y - s.y) * ease
+    let params: Vec<f32> = [input.time, input.aspect(), s.x, s.y]
+    defer gallery.canvas.keep(params)
+    gallery.canvas.begin(input, 0x000000)
+    sokol.gfx.Gfx.apply_pipeline(s.pipeline)
+    sokol.gfx.Gfx.apply_uniforms(0, sokol.gfx.Gfx.range_f32(params))
+    sokol.gfx.Gfx.draw(0, 3, 1)
+    sokol.gfx.Gfx.end_pass()
+}
