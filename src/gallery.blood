@@ -1,0 +1,99 @@
+/// The exports that the page calls. One state box holds every scene.
+namespace gallery
+
+/// What a scene needs for one frame. The pointer goes from 0 to 1 on both axes.
+@derive(Copy)
+pub struct Input {
+    time: f32
+    dt: f32
+    width: i32
+    height: i32
+    pointer: Option<(f32, f32)>
+    pressed: bool
+}
+
+pub fn Input.aspect(input: Input) -> f32 { input.width.to_f32() / input.height.to_f32() }
+
+struct Scenes {
+    triangle: gallery.triangle.Triangle
+    cube: gallery.cube.Cube
+    solids: gallery.solids.Solids
+    instances: gallery.instances.Instances
+    particles: gallery.particles.Particles
+    plasma: gallery.plasma.Plasma
+    life: gallery.life.Life
+    boids: gallery.boids.Boids
+    raymarch: gallery.raymarch.Raymarch
+    text: gallery.text.Text
+    retro: gallery.retro.Retro
+    runner: gallery.runner.Runner
+}
+
+@export("gallery_init")
+pub fn init() -> u64 {
+    provide {
+        sokol.Native, sokol.gfx.Gfx, sokol.gl.Gl, sokol.debugtext.DebugText, sokol.shape.Shape, sokol.log.Log
+    } {
+        let logger = sokol.log.Log.func_ptr()
+        sokol.gfx.Gfx.setup(sokol.gfx.Desc {
+            environment: sokol.gfx.Environment {
+                defaults: sokol.gfx.EnvironmentDefaults {
+                    color_format: .Rgba8, depth_format: .DepthStencil, sample_count: 1
+                }
+            }
+            logger: sokol.gfx.Logger { func: logger }
+        })
+        sokol.gl.Gl.setup(sokol.gl.Desc { logger: sokol.gl.Logger { func: logger } })
+        let text = sokol.debugtext.Desc { logger: sokol.debugtext.Logger { func: logger } }
+        text.fonts[0] = sokol.debugtext.DebugText.font_c64()
+        sokol.debugtext.DebugText.setup(text)
+        let solids = gallery.solids.Solids.new()
+        let retro = gallery.retro.Retro.new(solids.mesh)
+        std.hot.box_new<Scenes>(Scenes {
+            triangle: gallery.triangle.Triangle.new()
+            cube: gallery.cube.Cube.new()
+            solids
+            instances: gallery.instances.Instances.new()
+            particles: gallery.particles.Particles.new()
+            plasma: gallery.plasma.Plasma.new()
+            life: gallery.life.Life.new()
+            boids: gallery.boids.Boids.new()
+            raymarch: gallery.raymarch.Raymarch.new()
+            text: gallery.text.Text {}
+            retro
+            runner: gallery.runner.Runner.new()
+        })
+    }
+}
+
+/// Draws one scene. A negative `pointer_x` means that no pointer is over the scene.
+@export("gallery_frame")
+pub fn frame(
+    scenes: u64, scene: u32, time: f32, dt: f32, width: i32, height: i32,
+    pointer_x: f32, pointer_y: f32, pressed: u32,
+) {
+    let input = Input {
+        time, dt, width, height
+        pointer: if pointer_x < 0.0 { .None } else { .Some((pointer_x, pointer_y)) }
+        pressed: pressed != 0
+    }
+    provide { sokol.gfx.Gfx, sokol.gl.Gl, sokol.debugtext.DebugText } {
+        let _ = std.hot.try_with_box_mut<Scenes, ()>(scenes, |mut s: Scenes| {
+            match scene {
+                0 => s.triangle.draw(input)
+                1 => s.cube.draw(input)
+                2 => s.solids.draw(input)
+                3 => s.instances.draw(input)
+                4 => s.particles.draw(input)
+                5 => s.plasma.draw(input)
+                6 => s.life.draw(input)
+                7 => s.boids.draw(input)
+                8 => s.raymarch.draw(input)
+                9 => s.text.draw(input)
+                10 => s.retro.draw(input)
+                _ => s.runner.draw(input)
+            }
+        })
+        sokol.gfx.Gfx.commit()
+    }
+}
