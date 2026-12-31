@@ -15,6 +15,8 @@ canvas {
   cursor: crosshair;
   display: block;
   height: 100%;
+  inset: 0;
+  position: absolute;
   touch-action: pan-y;
   width: 100%;
 }
