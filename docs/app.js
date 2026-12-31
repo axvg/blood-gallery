@@ -1,4 +1,5 @@
-import { load } from './sokol.js';
+// The version in this file's own address applies to the other files, so a cache cannot mix releases.
+const version = new URL(import.meta.url).search;
 
 const errorBox = document.querySelector('#error');
 
@@ -48,12 +49,24 @@ function draw(scene, dt) {
   scene.stale = false;
 }
 
+function fail(error) {
+  console.error(error);
+  errorBox.textContent = `The scenes stopped. ${error?.message ?? error}`;
+  errorBox.hidden = false;
+}
+
 function tick(now) {
+  if (shared.getContext('webgl2').isContextLost()) return;
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
-  for (const scene of scenes) {
-    if (large && scene !== large) continue;
-    if ((scene.visible || scene === large) && (scene.stale || moves(scene))) draw(scene, moves(scene) ? dt : 0);
+  try {
+    for (const scene of scenes) {
+      if (large && scene !== large) continue;
+      if ((scene.visible || scene === large) && (scene.stale || moves(scene))) draw(scene, moves(scene) ? dt : 0);
+    }
+  } catch (error) {
+    fail(error);
+    return;
   }
   requestAnimationFrame(tick);
 }
@@ -89,13 +102,16 @@ function enlarge(scene) {
 
 addEventListener('keydown', (event) => { if (event.key === 'Escape') enlarge(null); });
 
+// Phones can drop the context while the page is in the background.
+shared.addEventListener('webglcontextlost', (event) => event.preventDefault());
+shared.addEventListener('webglcontextrestored', () => location.reload());
+
 try {
-  blood = await load('gallery.wasm', shared, { context: { antialias: true } });
+  const { load } = await import(`./sokol.js${version}`);
+  blood = await load(`gallery.wasm${version}`, shared, { context: { antialias: true } });
   state = blood.gallery_init();
   scenes.forEach(({ canvas }) => { observer.observe(canvas); resizer.observe(canvas); });
   requestAnimationFrame((now) => { last = now; tick(now); });
 } catch (error) {
-  console.error(error);
-  errorBox.textContent = 'The scenes did not start. They need WebGL2. Update the browser or turn on hardware acceleration.';
-  errorBox.hidden = false;
+  fail(error);
 }
