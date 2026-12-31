@@ -1,0 +1,122 @@
+/// A one-button game. It plays by itself until somebody presses.
+namespace gallery.runner
+
+const GROUND: f32 = 76.0
+const PLAYER_X: f32 = 20.0
+const PLAYER: f32 = 8.0
+const GRAVITY: f32 = 420.0
+const JUMP: f32 = 142.0
+const SPEED: f32 = 52.0
+
+@derive(Copy)
+struct Block { x: f32, w: f32, h: f32 }
+
+pub struct Runner {
+    y: f32
+    vy: f32
+    distance: f32
+    blocks: Vec<Block>
+    rng: std.rand.Rng
+    held: bool
+    /// Seconds until the game plays by itself again.
+    manual: f32
+    crash: f32
+    score: u64
+}
+
+pub fn Runner.new() -> Runner {
+    let s = Runner {
+        y: GROUND - PLAYER, vy: 0.0, distance: 0.0, blocks: [], rng: std.rand.seeded(9)
+        held: false, manual: 0.0, crash: 0.0, score: 0
+    }
+    s.reset()
+    s
+}
+
+fn Runner.reset(mut s: Runner) {
+    s.y = GROUND - PLAYER
+    s.vy = 0.0
+    s.score = 0
+    s.blocks.clear()
+    let x: f32 = 130.0
+    for _ in 0..6 {
+        let block = next_block(mut s.rng, x)
+        x = block.x
+        s.blocks.push(block)
+    }
+}
+
+fn next_block(mut rng: std.rand.Rng, after: f32) -> Block {
+    Block { x: after + rng.range_f32(48.0, 82.0), w: rng.range_f32(5.0, 10.0), h: rng.range_f32(6.0, 13.0) }
+}
+
+fn Runner.step(mut s: Runner, pressed: bool, dt: f32) {
+    if s.crash > 0.0 {
+        s.crash -= dt
+        if s.crash <= 0.0 { s.reset() }
+        return
+    }
+    let tap = pressed && !s.held
+    s.held = pressed
+    if tap { s.manual = 8.0 }
+    s.manual = std.f32.max(s.manual - dt, 0.0)
+    let grounded = s.y >= GROUND - PLAYER
+    let auto = false
+    if s.manual <= 0.0 {
+        for b in s.blocks { if b.x > PLAYER_X && b.x - PLAYER_X < 15.0 { auto = true } }
+    }
+    if grounded && (tap || auto) { s.vy = -JUMP }
+    s.vy += GRAVITY * dt
+    s.y = std.f32.min(s.y + s.vy * dt, GROUND - PLAYER)
+    if s.y >= GROUND - PLAYER { s.vy = 0.0 }
+    s.distance += SPEED * dt
+    let last: f32 = 0.0
+    for b in s.blocks { last = std.f32.max(last, b.x) }
+    for i in 0..s.blocks.len() {
+        let b = s.blocks[i]
+        b.x -= SPEED * dt
+        if b.x + b.w < 0.0 {
+            b = next_block(mut s.rng, last)
+            s.score += 1
+        }
+        s.blocks[i] = b
+        if b.x < PLAYER_X + PLAYER && b.x + b.w > PLAYER_X && s.y + PLAYER > GROUND - b.h { s.crash = 0.7 }
+    }
+}
+
+/// Draws one row of hills or buildings that repeats and moves at its own speed.
+fn skyline(width: f32, offset: f32, period: f32, base: f32, rgb: u32) needs { sokol.gl.Gl } {
+    let first = (offset / period).to_i64()
+    for i in 0..(width / period).to_i64() + 2 {
+        let n = first + i
+        let h = 8.0 + ((n * 7919) % 17).to_f32()
+        gallery.canvas.rect(n.to_f32() * period - offset, base - h, period * 0.86, h, rgb)
+    }
+}
+
+pub fn Runner.draw(mut s: Runner, input: gallery.Input) needs { sokol.gfx.Gfx, sokol.gl.Gl } {
+    s.step(input.pressed, input.dt)
+    let width = gallery.canvas.view_2d(input, 100.0)
+    sokol.gl.Gl.begin_quads()
+    gallery.canvas.rect(width * 0.66, 16.0, 13.0, 13.0, 0xFFE9A8)
+    skyline(width, s.distance * 0.15, 13.0, GROUND, 0xE79A72)
+    skyline(width, s.distance * 0.4, 21.0, GROUND + 5.0, 0xB9605C)
+    gallery.canvas.rect(0.0, GROUND, width, 24.0, 0x3E2A44)
+    gallery.canvas.rect(0.0, GROUND, width, 2.0, 0x6B4663)
+    for b in s.blocks { gallery.canvas.rect(b.x, GROUND - b.h, b.w, b.h, 0x3E2A44) }
+    let body = if s.crash > 0.0 { 0xE8402F } else { 0xFDF6E3 }
+    gallery.canvas.rect(PLAYER_X, s.y, PLAYER, PLAYER - 2.0, body)
+    gallery.canvas.rect(PLAYER_X + 5.0, s.y + 2.0, 1.5, 1.5, 0x3E2A44)
+    let stride: f32 = if s.y >= GROUND - PLAYER && (s.distance * 0.25).to_i64() % 2 == 0 { 2.0 } else { 0.0 }
+    gallery.canvas.rect(PLAYER_X + stride, s.y + PLAYER - 2.0, 2.0, 2.0, body)
+    gallery.canvas.rect(PLAYER_X + 6.0 - stride, s.y + PLAYER - 2.0, 2.0, 2.0, body)
+    for i in 0..std.num.min(s.score, 40) { gallery.canvas.rect(5.0 + i.to_f32() * 2.0, 6.0, 1.2, 4.0, 0x3E2A44) }
+    sokol.gl.Gl.end()
+    gallery.canvas.show(input, 0xF6C48E)
+}
+
+test "the game plays by itself" {
+    let s = Runner.new()
+    for _ in 0..3600 { s.step(false, 0.016) }
+    assert s.score > 20
+}
