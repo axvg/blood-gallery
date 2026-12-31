@@ -1,0 +1,41 @@
+/// sokol_debugtext draws characters on a grid. The C64 font is part of sokol.
+namespace gallery.text
+
+pub struct Text {}
+
+const LINES: [str; 5] = ["BLOOD 0.0.29", "SOKOL GFX", "WEBGL 2", "NO EMSCRIPTEN", "READY."]
+const COLORS: [u32; 7] = [0xFFFFFF, 0xF7E08B, 0xF2A65A, 0xF26D6D, 0xC57BE0, 0x7FA8F5, 0x7FE0C3]
+
+/// Rounds a position in characters to a canvas pixel.
+fn snap(x: f32, scale: f32) -> f32 { std.f32.floor(x * scale * 8.0 + 0.5) / (scale * 8.0) }
+
+pub fn Text.draw(_s: Text, input: gallery.Input) needs { sokol.gfx.Gfx, sokol.debugtext.DebugText } {
+    // A whole number of canvas pixels for each font pixel keeps the characters sharp.
+    let scale = std.f32.max(std.f32.floor(std.num.min(input.width, input.height).to_f32() / 128.0), 1.0)
+    let columns = input.width.to_f32() / scale / 8.0
+    let rows = input.height.to_f32() / scale / 8.0
+    let left = snap((columns - 13.0) * 0.5, scale)
+    let top = snap((rows - 9.0) * 0.5, scale)
+    sokol.debugtext.DebugText.canvas(columns * 8.0, rows * 8.0)
+    sokol.debugtext.DebugText.font(0)
+    for y in 0..LINES.len() {
+        let line = LINES[y]
+        for x in 0..line.len() {
+            let phase = x.to_f32() * 0.5 - input.time * 3.0 + y.to_f32() * 0.6
+            let c = gallery.canvas.color(COLORS[((input.time * 4.0).to_u64() + 70 - x + y) % 7])
+            sokol.debugtext.DebugText.pos(
+                left + x.to_f32(), top + y.to_f32() * 2.0 + snap(std.f32.sin(phase) * 0.22, scale),
+            )
+            sokol.debugtext.DebugText.color3f(c.r, c.g, c.b)
+            sokol.debugtext.DebugText.putc(line.byte(x))
+        }
+    }
+    if (input.time * 2.0).to_u64() % 2 == 0 {
+        sokol.debugtext.DebugText.pos(left + 7.0, top + 8.0)
+        sokol.debugtext.DebugText.color3f(1.0, 1.0, 1.0)
+        sokol.debugtext.DebugText.putc(160u8)
+    }
+    gallery.canvas.begin(input, 0x3B35A8)
+    sokol.debugtext.DebugText.draw()
+    sokol.gfx.Gfx.end_pass()
+}
